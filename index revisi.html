@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catatan Pengeluaran</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pengeluaran">
+<meta name="claude:search" content="Pencatat pengeluaran bulanan. Ketik kalimat singkat berisi nominal dan keperluan, lalu lihat total per bulan dan per kategori. Expense tracker.">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d2321;--mute:#66706c;--line:#e2e0da;--acc:#0f766e;--on:#fff;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#131716;--card:#1c2220;--ink:#eaefed;--mute:#9aa6a1;--line:#2d3532;--acc:#5eead4;--on:#06201c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#131716;--card:#1c2220;--ink:#eaefed;--mute:#9aa6a1;--line:#2d3532;--acc:#5eead4;--on:#06201c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:0 0 12px}
+h2{font-size:1rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+.row{display:flex;gap:8px;margin-top:8px}
+button.go{background:var(--acc);color:var(--on);border:0;font-weight:600}
+button:disabled{opacity:.5}
+small,.mute{color:var(--mute)}
+#total{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.line{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.line:first-child{border:0}
+.bar{height:6px;background:var(--acc);border-radius:3px;margin-bottom:8px}
+.line button{width:auto;padding:4px 10px;font-size:.85rem}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Catatan Pengeluaran</h1>
+<section>
+<input id="text" placeholder="154k buat beli kosmetik" autocomplete="off" enterkeyhint="done">
+<div class="row"><input id="date" type="date" min="2027-01-01" aria-label="Tanggal"><button class="go" id="add" disabled>Catat</button></div>
+<p id="msg" class="mute" style="margin:8px 0 0">Memuat…</p>
+</section>
+<section>
+<select id="month" aria-label="Bulan"></select>
+<div id="total">Rp0</div>
+<small id="count"></small>
+</section>
+<section><h2>Per kategori</h2><div id="cats"></div></section>
+<section><h2>Rincian</h2><div id="list"></div></section>
+<section><h2>Rekap semua bulan</h2><div id="year"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const CATS=[["Kecantikan","kosmetik|skincare|skin care|makeup|make up|salon|lipstik|lip |liptint|serum|toner|moisturizer|pelembab|sunscreen|cushion|bedak|foundation|maskara|eyeliner|masker wajah|sabun muka|sabun wajah|facial|parfum|body lotion|shampo|sampo|conditioner|kecantikan|nail|lash|potong rambut|creambath"],["Makan & minum","makan|minum|kopi|jajan|nasi|mie|ayam|bakso|soto|sate|seblak|martabak|gorengan|roti|kue|es\\b|teh\\b|susu|air mineral|snack|cemilan|camilan|boba|resto|cafe|kafe|sarapan|lunch|dinner|gofood|grabfood|shopeefood"],["Transportasi","bensin|pertalite|pertamax|parkir|tol\\b|gojek|goride|gocar|grab|maxim|ojek|ojol|angkot|bus\\b|busway|kereta|krl|mrt|tiket pesawat|tiket kereta|servis motor|servis mobil|bengkel|oli\\b"],["Tagihan","listrik|pdam|internet|wifi|indihome|pulsa|kuota|paket data|kos\\b|kost|sewa|cicilan|tagihan|paylater|asuransi|iuran"],["Kesehatan","obat|dokter|vitamin|apotek|klinik|rumah sakit|gigi|suplemen"],["Rumah tangga","sabun|deterjen|pewangi|tisu|tissue|galon|gas\\b|beras|minyak|telur|sayur|belanja bulanan|laundry"],["Fashion","baju|celana|rok\\b|dress|sepatu|sandal|tas\\b|hijab|jilbab|kerudung|kaos|kemeja|jaket|aksesoris"],["Hiburan","nonton|bioskop|konser|game|netflix|spotify|youtube|liburan|hotel|karaoke"]];
+const category=t=>(CATS.find(c=>new RegExp("\\b("+c[1]+")","i").test(t))||["Lainnya"])[0];
+const rp=n=>"Rp"+n.toLocaleString("id-ID");
+function parse(s){
+  const m=s.match(/(?:rp\.?\s*)?(\d+(?:[.,]\d+)*)\s*(ribu|rb|k|juta|jt)?(?![a-z0-9])/i);
+  if(!m)return null;
+  const u=(m[2]||"").toLowerCase();
+  let n;
+  if(u){const mult=/^j/.test(u)?1e6:1e3;n=Math.round(parseFloat(/^\d{1,3}([.,]\d{3})+$/.test(m[1])?m[1].replace(/[.,]/g,""):m[1].replace(",","."))*mult)}
+  else n=parseInt(m[1].replace(/[.,]/g,""),10);
+  const note=s.replace(m[0]," ").replace(/\s+/g," ").trim();
+  return n>0?{amount:n,note:note||"Tanpa keterangan"}:null;
+}
+const pad=n=>String(n).padStart(2,"0");
+const now=new Date(),today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+$("date").value=today<"2027-01-01"?"2027-01-01":today;
+let items=[],col=null,picked=$("date").value.slice(0,7);
+const label=k=>new Date(k+"-15").toLocaleDateString("id-ID",{month:"long",year:"numeric"});
+function line(a,b,extra){
+  const d=document.createElement("div");d.className="line";
+  const x=document.createElement("span");x.textContent=a;
+  const y=document.createElement("span");y.className="num";y.textContent=b;
+  d.append(x,y);if(extra)d.append(extra);return d;
+}
+const sum=a=>a.reduce((s,i)=>s+i.amount,0);
+function empty(el){el.replaceChildren();return el}
+function render(){
+  const months=[...new Set(["2027-01",picked,...items.map(i=>i.date.slice(0,7))])].sort();
+  empty($("month")).append(...months.map(k=>new Option(label(k),k,false,k===picked)));
+  const cur=items.filter(i=>i.date.startsWith(picked)).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+  const total=sum(cur);
+  $("total").textContent=rp(total);$("count").textContent=cur.length+" transaksi";
+  const by={};cur.forEach(i=>{const c=category(i.note);by[c]=(by[c]||0)+i.amount});
+  const cats=empty($("cats"));
+  Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
+    const bar=document.createElement("div");bar.className="bar";bar.style.width=v/total*100+"%";
+    cats.append(line(c,rp(v)+" · "+Math.round(v/total*100)+"%"),bar)});
+  const list=empty($("list"));
+  cur.forEach(i=>{
+    const b=document.createElement("button");b.textContent="Hapus";
+    b.onclick=async()=>{
+      if(b.textContent==="Hapus"){b.textContent="Yakin?";return}
+      try{await remove(i.id)}catch(e){$("msg").textContent="Gagal menghapus, coba lagi."}
+    };
+    list.append(line(i.date.slice(8)+" · "+i.note+" ("+category(i.note)+")",rp(i.amount),b))});
+  if(!cur.length){list.textContent="Belum ada pengeluaran.";cats.textContent="—"}
+  empty($("year")).append(...months.map(k=>line(label(k),rp(sum(items.filter(i=>i.date.startsWith(k)))))));
+}
+const KEY="pengeluaran";
+function saveLocal(next){localStorage.setItem(KEY,JSON.stringify(next));items=next;render()}
+async function save(i){if(col)await col.doc(i.id).set(i);else saveLocal([...items,i])}
+async function remove(id){if(col)await col.doc(id).delete();else saveLocal(items.filter(i=>i.id!==id))}
+async function add(){
+  if($("add").disabled)return;
+  const p=parse($("text").value),date=$("date").value;
+  if(!p){$("msg").textContent="Tulis nominalnya, mis. 154k, 20rb, 1,5jt.";return}
+  if(!date||date<"2027-01-01"){$("msg").textContent="Pilih tanggal mulai 1 Januari 2027.";return}
+  $("add").disabled=true;
+  try{
+    picked=date.slice(0,7);
+    await save({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),date,...p});
+    $("text").value="";$("msg").textContent="Tercatat: "+rp(p.amount)+" · "+category(p.note);
+    render();
+  }catch(e){$("msg").textContent="Gagal menyimpan, coba lagi."}
+  $("add").disabled=false;
+}
+$("add").onclick=add;
+$("text").onkeydown=e=>{if(e.key==="Enter")add()};
+$("month").onchange=e=>{picked=e.target.value;render()};
+function ready(m){$("add").disabled=false;$("msg").textContent=m}
+function local(){
+  try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+  ready("Data tersimpan di browser ini saja.");render();
+}
+(async()=>{
+  render();
+  try{
+    const db=window.claude&&await claude.use("db"),user=db&&await claude.use("user");
+    const id=user&&await user.id();
+    if(!id)return local();
+    col=db.collection("data/users/"+id);
+    col.onSnapshot(s=>{items=s.docs.map(d=>d.data());render();if($("msg").textContent==="Memuat…")ready("Ketik lalu tekan Catat.");else $("add").disabled=false},
+      ()=>{$("msg").textContent="Data gagal dimuat. Buka ulang halaman."});
+  }catch(e){local()}
+})();
+</script>
+</body>
+</html>
